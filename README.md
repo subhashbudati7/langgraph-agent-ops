@@ -27,7 +27,12 @@ task ──► guardrails (input) ──► supervisor ──► worker ──�
 - **Supervisor** (`agent_ops/graph.py`): a LangGraph `StateGraph` that
   routes each task to a worker and decides, from the worker's result,
   whether to route again or finish. Routing is a pluggable `Router`
-  protocol; the built-in `KeywordRouter` is deterministic and offline.
+  protocol; the built-in `KeywordRouter` is deterministic and offline
+  (its `default` worker fires only for tasks with no matching keyword).
+  `build_graph(..., max_steps=N)` caps supervisor decisions: past the
+  cap the graph ends with a "supervisor step limit exceeded" error
+  instead of looping forever, and `run_task()` reports it while keeping
+  the partial results run so far.
 - **Workers** (`agent_ops/workers.py`): a `Worker` protocol returning a
   `WorkerResult` (output, tokens used, cost). `FakeWorker` stands in for
   real agents in tests and demos; it never calls an LLM.
@@ -54,9 +59,26 @@ task ──► guardrails (input) ──► supervisor ──► worker ──�
 - **HTTP API** (`agent_ops/api.py`): `POST /run` runs a task through
   the supervisor graph and `GET /health` is the liveness probe.
   Offline-first — the default stack needs no key — and failures
-  (guardrail, budget) are reported as a 200 with an `error` field,
-  never a 500. `scripts/serve_api.py` serves the API, wiring real
-  LLM workers when `LLM_API_KEY` is set.
+  (guardrail, budget, step limit) are reported as a 200 with an
+  `error` field, never a 500. `scripts/serve_api.py` serves the API,
+  wiring real LLM workers when `LLM_API_KEY` is set.
+  `create_app(..., max_steps=N)` passes the loop guard through to
+  runs served over HTTP.
+- **Agent eval** (`agent_ops/eval.py`, `evals/agent_golden.json`):
+  scripted scenarios scored against a stack — expected worker order
+  plus success or expected-error text — run by
+  `scripts/run_agent_eval.py` (exit 1 below `--min-score`, default
+  1.0). The golden set covers research-only, summary-only,
+  research-then-summary, unmatched-task default fallback, and
+  blocked-input rejection. The eval is a step in
+  `scripts/check_release.py`, so a routing regression blocks a merge.
+- **Settings** (`agent_ops/settings.py`): one place reads every env
+  var the scripts use — `LLM_MODEL`, `LLM_BASE_URL`, `LLM_API_KEY`,
+  `API_HOST`, `API_PORT`, `MAX_COST_USD`, `MAX_TOKENS`,
+  `RETRY_MAX_ATTEMPTS`, `MAX_STEPS` — with the old hardcoded values
+  as defaults, clear errors naming the variable on bad values, and
+  the key hidden from repr. `serve_api.py` and `demo_llm.py` build
+  from `Settings.from_env()`.
 - **Tracing** (`agent_ops/tracing.py`): one JSON record per node
   invocation (node, status, tokens, cost, latency) appended to a JSONL
   file, so any run can be replayed from its trace.
@@ -80,6 +102,9 @@ task ──► guardrails (input) ──► supervisor ──► worker ──�
 | Pre-call budget estimate | `CostBudget.precheck` | Done |
 | Output guardrails in-graph | Checked per worker node, key scan | Done |
 | HTTP API | `POST /run`, `GET /health` (offline stack) | Done |
+| Loop guard | `max_steps` caps supervisor decisions, error + partial results | Done |
+| Agent eval suite | 5 golden scenarios, gated in `check_release.py` | Done |
+| Settings | Env-driven config, key hidden from repr | Done |
 | Live demo | Hosted API | Planned (Nov 27 deploy) |
 
 ## Run it
@@ -88,8 +113,19 @@ task ──► guardrails (input) ──► supervisor ──► worker ──�
 pip install -e ".[dev]"
 python scripts/demo.py --task "summarize: quarterly report"
 python scripts/summarize_trace.py --trace-path traces/demo.jsonl
+python scripts/run_agent_eval.py  # 5 golden scenarios, all must pass
 python -m pytest
 ruff check .
+```
+
+Score the agent against its golden scenarios (routing, default
+fallback, blocked input) — exit 1 if any scenario fails:
+
+```bash
+python scripts/run_agent_eval.py
+# PASS research-only (ran ['researcher'])
+# ...
+# score: 5/5 = 1.00
 ```
 
 Summarize any JSONL trace after a run — per run and per worker node,
@@ -145,3 +181,14 @@ run), `scripts/check_release.py` one-command pre-merge gate, and a
 `DEPLOY.md` runbook for the Nov 27 deploy. 64 tests passing, ruff
 clean; API smoke re-verified live (`/health` 200, `/run` 200 with
 two worker results, no error).
+
+Week 4 (Nov 14, 2026): supervisor loop guard (`max_steps` on
+`build_graph`/`run_task`/`create_app`, error + partial results on
+breach), scripted agent eval (`agent_ops/eval.py` +
+`evals/agent_golden.json`, 5/5, now a step in the release gate),
+and env-driven `Settings` (`agent_ops/settings.py`, key hidden from
+repr) wired into `serve_api.py` and `demo_llm.py`. The eval exposed
+a `KeywordRouter` bug — the default worker also fired after keyword
+workers had run, so a search-only task ran the summarizer too — now
+fixed: the default fires only for tasks with no matching keyword.
+83 tests passing, ruff clean; release gate all 6 steps PASS.
