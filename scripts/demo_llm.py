@@ -2,11 +2,9 @@
 """LLM demo: run a sample task through the graph with real LLM workers.
 
 Requires an OpenAI-compatible API key in the environment; nothing is
-sent anywhere without it. Set:
-
-    LLM_API_KEY     (required)
-    LLM_BASE_URL    (default: https://api.openai.com/v1)
-    LLM_MODEL       (default: gpt-4o-mini)
+sent anywhere without it. All knobs come from
+`agent_ops.settings.Settings` (see that module for the variable
+names and defaults); the key itself must be set as LLM_API_KEY.
 
 The demo uses the researcher + summarizer presets under an LLM router,
 with the same retry, budget, guardrail, and tracing ops as the offline
@@ -17,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -27,6 +24,7 @@ from agent_ops.graph import LLMRouter
 from agent_ops.llm import LLMClient, researcher_worker, summarizer_worker
 from agent_ops.policies import CostBudget, RetryPolicy
 from agent_ops.runner import run_task
+from agent_ops.settings import Settings
 
 
 def main() -> int:
@@ -35,23 +33,26 @@ def main() -> int:
     parser.add_argument("--trace-path", default="traces/demo_llm.jsonl")
     args = parser.parse_args()
 
-    api_key = os.environ.get("LLM_API_KEY")
-    if not api_key:
+    settings = Settings.from_env()
+    if not settings.llm_api_key:
         print("LLM_API_KEY is not set; refusing to run without a key.")
         return 2
     client = LLMClient(
-        model=os.environ.get("LLM_MODEL", "gpt-4o-mini"),
-        api_key=api_key,
-        base_url=os.environ.get("LLM_BASE_URL", "https://api.openai.com/v1"),
+        model=settings.llm_model,
+        api_key=settings.llm_api_key,
+        base_url=settings.llm_base_url,
     )
     workers = [researcher_worker(client), summarizer_worker(client)]
     outcome = run_task(
         args.task,
         LLMRouter([w.name for w in workers], client.complete),
         workers,
-        retry=RetryPolicy(max_attempts=3),
-        budget=CostBudget(max_tokens=10000, max_cost_usd=1.0),
+        retry=RetryPolicy(max_attempts=settings.retry_max_attempts),
+        budget=CostBudget(
+            max_tokens=settings.max_tokens, max_cost_usd=settings.max_cost_usd
+        ),
         trace_path=args.trace_path,
+        max_steps=settings.max_steps,
     )
     if not outcome.ok:
         print(f"run failed: {outcome.error}")

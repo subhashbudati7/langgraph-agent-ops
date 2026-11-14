@@ -7,13 +7,8 @@ LLM_API_KEY set, serves the real LLM workers (researcher, summarizer,
 planner, editor) under an LLM router wrapped in RetryingRouter, with
 the same retry, budget, guardrail, and tracing ops as the demos.
 
-Environment:
-
-    LLM_API_KEY     (optional — offline stack when unset)
-    LLM_BASE_URL    (default: https://api.openai.com/v1)
-    LLM_MODEL       (default: gpt-4o-mini)
-    API_HOST        (default: 127.0.0.1)
-    API_PORT        (default: 8000)
+All knobs come from `agent_ops.settings.Settings` (see that module
+for the variable names and defaults).
 
 Run:  python scripts/serve_api.py
 Then: curl -X POST localhost:8000/run -d '{"task": "summarize: quarterly report"}'
@@ -21,7 +16,6 @@ Then: curl -X POST localhost:8000/run -d '{"task": "summarize: quarterly report"
 
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
@@ -38,17 +32,19 @@ from agent_ops.llm import (
     researcher_worker,
     summarizer_worker,
 )
+from agent_ops.policies import CostBudget, RetryPolicy
+from agent_ops.settings import Settings
 
 
-def build_app():
-    api_key = os.environ.get("LLM_API_KEY")
-    if not api_key:
+def build_app(settings: Settings | None = None):
+    settings = settings or Settings.from_env()
+    if not settings.llm_api_key:
         print("LLM_API_KEY not set — serving the offline demo stack.")
         return create_app()
     client = LLMClient(
-        model=os.environ.get("LLM_MODEL", "gpt-4o-mini"),
-        api_key=api_key,
-        base_url=os.environ.get("LLM_BASE_URL", "https://api.openai.com/v1"),
+        model=settings.llm_model,
+        api_key=settings.llm_api_key,
+        base_url=settings.llm_base_url,
     )
     workers = [
         planner_worker(client),
@@ -58,16 +54,23 @@ def build_app():
     ]
     router = RetryingRouter(
         LLMRouter([w.name for w in workers], client.complete),
-        max_attempts=3,
+        max_attempts=settings.retry_max_attempts,
     )
     print(f"serving LLM workers {[w.name for w in workers]} with model {client.model}.")
-    return create_app(router=router, workers=workers)
+    return create_app(
+        router=router,
+        workers=workers,
+        retry=RetryPolicy(max_attempts=settings.retry_max_attempts),
+        budget=CostBudget(
+            max_tokens=settings.max_tokens, max_cost_usd=settings.max_cost_usd
+        ),
+        max_steps=settings.max_steps,
+    )
 
 
 def main() -> int:
-    host = os.environ.get("API_HOST", "127.0.0.1")
-    port = int(os.environ.get("API_PORT", "8000"))
-    uvicorn.run(build_app(), host=host, port=port)
+    settings = Settings.from_env()
+    uvicorn.run(build_app(settings), host=settings.api_host, port=settings.api_port)
     return 0
 
 

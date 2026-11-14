@@ -56,6 +56,7 @@ def create_app(
     workers: list[Worker] | None = None,
     retry: RetryPolicy | None = None,
     budget: CostBudget | None = None,
+    max_steps: int | None = None,
 ) -> FastAPI:
     """Build the API app.
 
@@ -67,7 +68,7 @@ def create_app(
     _retry = retry or RetryPolicy(max_attempts=2)
     _budget = budget or CostBudget(max_tokens=10_000, max_cost_usd=1.0)
     # Fail fast at startup on a bad worker set, not on the first request.
-    build_graph(_router, _workers, retry=_retry, budget=_budget)
+    build_graph(_router, _workers, retry=_retry, budget=_budget, max_steps=max_steps)
 
     app = FastAPI(title="langgraph-agent-ops", version="0.1.0")
 
@@ -78,7 +79,8 @@ def create_app(
     @app.post("/run", response_model=RunResponse)
     def run(request: RunRequest) -> RunResponse:
         outcome = run_task(
-            request.task, _router, _workers, retry=_retry, budget=_budget
+            request.task, _router, _workers, retry=_retry, budget=_budget,
+            max_steps=max_steps,
         )
         return RunResponse(
             task=outcome.task,

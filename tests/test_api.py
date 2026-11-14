@@ -50,3 +50,32 @@ def test_run_reports_budget_breach_not_500(client):
     response = TestClient(app).post("/run", json={"task": "summarize: report"})
     assert response.status_code == 200
     assert "budget" in response.json()["error"]
+
+
+def test_run_reports_step_limit_not_500():
+    class LoopRouter:
+        def route(self, task, results):
+            return "researcher"
+
+    app = create_app(
+        router=LoopRouter(),
+        workers=[FakeWorker(name="researcher")],
+        max_steps=1,
+    )
+    response = TestClient(app).post("/run", json={"task": "research this"})
+    assert response.status_code == 200
+    assert "step limit" in response.json()["error"]
+
+
+def test_serve_api_builds_offline_app_without_key():
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+    import serve_api
+
+    from agent_ops.settings import Settings
+
+    app = serve_api.build_app(Settings.from_env({}))
+    assert app.title == "langgraph-agent-ops"
