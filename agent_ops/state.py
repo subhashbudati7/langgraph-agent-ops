@@ -17,3 +17,4 @@ class AgentState(TypedDict):
     route: str  # worker name chosen by the supervisor, or "done"
     results: Annotated[list[dict], add]
     error: str | None
+    steps: int  # supervisor visits so far; the loop guard counts these

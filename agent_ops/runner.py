@@ -32,24 +32,39 @@ def run_task(
     retry: RetryPolicy | None = None,
     budget: CostBudget | None = None,
     trace_path: str | None = None,
+    max_steps: int | None = None,
 ) -> RunOutcome:
     """Run one task through the supervised graph.
 
     Input guardrail violations propagate (the caller supplied a bad
-    task); worker failures, budget breaches, and output-guardrail
-    violations are reported on the outcome instead, so the caller can
-    log and continue. Output guardrails are enforced per worker node,
-    so a violating result never enters the graph state or the trace
-    as a success — the post-run check here is a belt-and-braces
-    re-check of results handed back to the caller.
+    task); worker failures, budget breaches, output-guardrail
+    violations, and a supervisor step-limit breach are reported on
+    the outcome instead, so the caller can log and continue. Output
+    guardrails are enforced per worker node, so a violating result
+    never enters the graph state or the trace as a success — the
+    post-run check here is a belt-and-braces re-check of results
+    handed back to the caller. A step-limit breach keeps the partial
+    results run so far on the outcome, so the caller can see how far
+    the run got before the loop guard fired.
     """
     check_input(task)
     run_id = str(uuid.uuid4()) if trace_path else None
     recorder = TraceRecorder(trace_path, run_id=run_id) if trace_path else None
-    app = build_graph(router, workers, retry=retry, budget=budget, recorder=recorder)
+    app = build_graph(
+        router, workers, retry=retry, budget=budget, recorder=recorder,
+        max_steps=max_steps,
+    )
     try:
-        final = app.invoke({"task": task, "route": "", "results": [], "error": None})
+        final = app.invoke(
+            {"task": task, "route": "", "results": [], "error": None, "steps": 0}
+        )
         results = final.get("results", [])
+        if final.get("error"):
+            return RunOutcome(
+                task=task, results=results, error=final["error"],
+                trace_totals=recorder.totals() if recorder else None,
+                run_id=run_id,
+            )
         for result in results:
             check_output(result["output"])
     except (WorkerError, BudgetExceeded, GuardrailViolation) as exc:

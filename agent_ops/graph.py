@@ -128,6 +128,7 @@ def build_graph(
     budget: CostBudget | None = None,
     recorder: TraceRecorder | None = None,
     estimate_tokens: Callable[[str], int] | None = None,
+    max_steps: int | None = None,
 ):
     """Build the supervisor graph for the given router and workers.
 
@@ -135,15 +136,31 @@ def build_graph(
     the supervisor, which routes again or finishes. Worker calls run
     under the retry policy and cost budget, and are traced per node when
     a recorder is given.
+
+    `max_steps` caps supervisor decisions: when the cap is exceeded the
+    graph ends with `error` set ("supervisor step limit exceeded")
+    instead of looping forever. A router that always returns a valid
+    worker is the classic runaway case — the keyword and LLM routers
+    bound themselves by construction, but a custom router need not.
+    `None` (default) leaves the loop unbounded.
     """
     by_name = {w.name: w for w in workers}
     if len(by_name) != len(workers):
         raise ValueError("worker names must be unique")
+    if max_steps is not None and max_steps < 1:
+        raise ValueError("max_steps must be >= 1")
 
     graph = StateGraph(AgentState)
 
     def supervisor(state: AgentState) -> dict:
-        return {"route": router.route(state["task"], state.get("results", []))}
+        steps = (state.get("steps") or 0) + 1
+        if max_steps is not None and steps > max_steps:
+            return {
+                "steps": steps,
+                "route": "done",
+                "error": f"supervisor step limit exceeded: {max_steps} steps",
+            }
+        return {"steps": steps, "route": router.route(state["task"], state.get("results", []))}
 
     graph.add_node("supervisor", supervisor)
 

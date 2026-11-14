@@ -73,3 +73,19 @@ def test_run_task_output_api_key_leak_reported():
     outcome = run_task("summarize: report", router, workers)
     assert not outcome.ok
     assert "blocked pattern" in outcome.error
+
+
+class _LoopRouter:
+    """Always routes to the same worker — the runaway-router case."""
+
+    def route(self, task: str, results: list[dict]) -> str:
+        return "researcher"
+
+
+def test_run_task_step_limit_reported_with_partial_results():
+    outcome = run_task(
+        "research this", _LoopRouter(), [FakeWorker(name="researcher")], max_steps=2
+    )
+    assert not outcome.ok
+    assert "step limit" in outcome.error
+    assert len(outcome.results) == 2  # work done before the guard fired

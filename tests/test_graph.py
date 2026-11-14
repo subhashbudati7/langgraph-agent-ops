@@ -4,7 +4,9 @@ from agent_ops.workers import FakeWorker
 
 def _run(task, workers, router):
     app = build_graph(router, workers)
-    return app.invoke({"task": task, "route": "", "results": [], "error": None})
+    return app.invoke(
+        {"task": task, "route": "", "results": [], "error": None, "steps": 0}
+    )
 
 
 def test_single_worker_route_finishes():
@@ -159,3 +161,47 @@ def test_retrying_router_in_graph_survives_flaky_llm_router():
     final = _run("research this", [worker], router)
     assert [r["worker"] for r in final["results"]] == ["researcher"]
     assert final["route"] == "done"
+
+
+class _LoopRouter:
+    """Always routes to the same worker — the runaway-router case."""
+
+    def __init__(self, choice: str = "researcher") -> None:
+        self.choice = choice
+
+    def route(self, task: str, results: list[dict]) -> str:
+        return self.choice
+
+
+def test_max_steps_stops_runaway_router():
+    worker = FakeWorker(name="researcher", output="findings")
+    app = build_graph(_LoopRouter(), [worker], max_steps=3)
+    final = app.invoke(
+        {"task": "research this", "route": "", "results": [], "error": None, "steps": 0}
+    )
+    assert worker.calls == 3  # at most max_steps supervisor decisions
+    assert len(final["results"]) == 3
+    assert "step limit" in (final["error"] or "")
+    assert final["route"] == "done"
+
+
+def test_max_steps_rejects_non_positive():
+    try:
+        build_graph(_LoopRouter(), [FakeWorker(name="researcher")], max_steps=0)
+    except ValueError as exc:
+        assert "max_steps" in str(exc)
+    else:
+        raise AssertionError("expected ValueError")
+
+
+def test_max_steps_above_needed_run_finishes_clean():
+    worker = FakeWorker(name="summarizer", output="summary here")
+    app = build_graph(
+        KeywordRouter({"summarize": "summarizer"}), [worker], max_steps=10
+    )
+    final = app.invoke(
+        {"task": "summarize: report", "route": "", "results": [], "error": None, "steps": 0}
+    )
+    assert final["error"] is None
+    assert len(final["results"]) == 1
+    assert worker.calls == 1
