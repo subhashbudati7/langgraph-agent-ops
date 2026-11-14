@@ -54,6 +54,16 @@ def test_default_worker_used_for_unmatched_task():
     assert worker.calls == 1
 
 
+def test_default_not_run_after_keyword_workers():
+    workers = [FakeWorker(name="researcher"), FakeWorker(name="summarizer")]
+    final = _run(
+        "search: quarterly revenue",
+        workers,
+        KeywordRouter({"search": "researcher"}, default="summarizer"),
+    )
+    assert [r["worker"] for r in final["results"]] == ["researcher"]
+
+
 def test_duplicate_worker_names_rejected():
     try:
         build_graph(

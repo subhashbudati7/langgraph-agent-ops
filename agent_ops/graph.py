@@ -26,9 +26,11 @@ class KeywordRouter:
     """Deterministic offline router.
 
     Maps keywords in the task to worker names and routes to each matching
-    worker at most once, in mapping order. When every matching worker has
-    run (or nothing matches), returns "done". Tasks with no matching
-    keyword fall back to `default` if one is set.
+    worker at most once, in mapping order. Tasks with no matching keyword
+    at all fall back to `default` if one is set — the default only fires
+    for unmatched tasks, never as an extra worker after keyword workers
+    have run. When every matching worker has run (or nothing matches and
+    there is no default), returns "done".
     """
 
     def __init__(self, mapping: dict[str, str], default: str | None = None) -> None:
@@ -41,7 +43,11 @@ class KeywordRouter:
         for keyword, worker in self.mapping.items():
             if keyword in lowered and worker not in done_workers:
                 return worker
-        if self.default is not None and self.default not in done_workers:
+        if (
+            self.default is not None
+            and self.default not in done_workers
+            and not any(keyword in lowered for keyword in self.mapping)
+        ):
             return self.default
         return "done"
 
