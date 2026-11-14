@@ -6,8 +6,8 @@ commit counts on the contribution graph) + a live demo URL.
 ## 1. Pre-merge verification
 
 - `python scripts/check_release.py` — one command: ruff + pytest +
-  offline demo + trace summary + run report, non-zero exit if any
-  step fails.
+  offline demo + trace summary + run report + agent eval (5 golden
+  scenarios must all pass), non-zero exit if any step fails.
 - Every local commit on `agent/november-build` is mirrored to GitHub —
   run the mirror helper and confirm it reports "nothing to mirror".
   (The helper replays commits through the git database API, so remote

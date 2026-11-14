@@ -2,10 +2,11 @@
 """One-command pre-merge verification for the November release.
 
 Runs, in order: ruff, pytest, the offline demo, the trace summarizer
-over the demo trace, and the run-report script. Prints PASS/FAIL per
-step and exits non-zero if any step fails, so CI or a deploy run can
-treat it as a gate. Uses the current interpreter (`sys.executable`)
-so it runs against the project venv when invoked from it.
+over the demo trace, the run-report script, and the scripted agent
+eval. Prints PASS/FAIL per step and exits non-zero if any step fails,
+so CI or a deploy run can treat it as a gate. Uses the current
+interpreter (`sys.executable`) so it runs against the project venv
+when invoked from it.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ def _steps(tmp_dir: str) -> list[tuple[str, list[str]]]:
         ("run report", [VENV_PYTHON, "scripts/run_report.py",
                         "--trace-path", trace_path,
                         "--report-dir", str(Path(tmp_dir) / "reports")]),
+        ("agent eval", [VENV_PYTHON, "scripts/run_agent_eval.py"]),
     ]
 
 

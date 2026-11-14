@@ -47,6 +47,13 @@ def test_main_one_failure_exits_nonzero(capsys):
     assert "1 step(s) FAILED" in capsys.readouterr().out
 
 
-def test_steps_cover_lint_tests_demo_summary_report():
+def test_steps_cover_lint_tests_demo_summary_report_eval():
     names = [name for name, _ in check_release._steps("/tmp/x")]
-    assert names == ["ruff", "pytest", "offline demo", "trace summary", "run report"]
+    assert names == [
+        "ruff",
+        "pytest",
+        "offline demo",
+        "trace summary",
+        "run report",
+        "agent eval",
+    ]
