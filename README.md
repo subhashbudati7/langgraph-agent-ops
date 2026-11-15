@@ -39,12 +39,14 @@ task ──► guardrails (input) ──► supervisor ──► worker ──�
 - **LLM workers** (`agent_ops/llm.py`): `LLMClient` (stdlib-only,
   OpenAI-compatible chat completions with usage/cost accounting and
   429/5xx mapped to transient errors), `LLMWorker`, and
-  researcher/summarizer/critic/planner/editor presets. `LLMRouter`
-  (`graph.py`) asks an LLM for the next worker and ends the run on
-  any unparseable reply; `RetryingRouter` retries transient router
-  failures with backoff and falls back to a fallback router (default:
-  done) when attempts run out. `CostBudget.precheck` fails fast on
-  an over-budget estimate before a call ever bills.
+  researcher/summarizer/critic/planner/editor/verifier presets. The
+  verifier checks each claim in the prior findings against the
+  evidence and flags unsupported ones instead of repeating them.
+  `LLMRouter` (`graph.py`) asks an LLM for the next worker and ends
+  the run on any unparseable reply; `RetryingRouter` retries transient
+  router failures with backoff and falls back to a fallback router
+  (default: done) when attempts run out. `CostBudget.precheck` fails
+  fast on an over-budget estimate before a call ever bills.
 - **Policies** (`agent_ops/policies.py`): `RetryPolicy` (max attempts,
   exponential backoff) and `CostBudget` (token and dollar caps) enforced
   per run, with `BudgetExceeded` raised before a call that would blow
@@ -69,8 +71,9 @@ task ──► guardrails (input) ──► supervisor ──► worker ──�
   plus success or expected-error text — run by
   `scripts/run_agent_eval.py` (exit 1 below `--min-score`, default
   1.0). The golden set covers research-only, summary-only,
-  research-then-summary, unmatched-task default fallback, and
-  blocked-input rejection. The eval is a step in
+  research-then-summary, unmatched-task default fallback,
+  blocked-input rejection, plus verify-only and
+  research-then-verify. The eval is a step in
   `scripts/check_release.py`, so a routing regression blocks a merge.
 - **Settings** (`agent_ops/settings.py`): one place reads every env
   var the scripts use — `LLM_MODEL`, `LLM_BASE_URL`, `LLM_API_KEY`,
@@ -81,7 +84,10 @@ task ──► guardrails (input) ──► supervisor ──► worker ──�
   from `Settings.from_env()`.
 - **Tracing** (`agent_ops/tracing.py`): one JSON record per node
   invocation (node, status, tokens, cost, latency) appended to a JSONL
-  file, so any run can be replayed from its trace.
+  file, so any run can be replayed from its trace. `prune_traces()`
+  (plus `scripts/prune_traces.py`, `--keep-days`, `--dry-run`)
+  deletes `*.jsonl` trace files older than 30 days and leaves other
+  files alone; the release gate dry-runs it on every check.
 - **Runner** (`agent_ops/runner.py`): `run_task()` wires the pieces in
   order: input guardrails → graph → output guardrails → trace.
 
@@ -95,6 +101,7 @@ task ──► guardrails (input) ──► supervisor ──► worker ──�
 | Guardrails | Input/output checks | Done |
 | Tracing | JSONL spans per node | Done |
 | Trace summarizer | Per-run/node totals from JSONL (`scripts/summarize_trace.py`) | Done |
+| Trace retention | Prune `*.jsonl` older than 30 days (`scripts/prune_traces.py`) | Done |
 | Run report | JSON report per run (`scripts/run_report.py`) | Done |
 | Real LLM workers | OpenAI-compatible client | Done |
 | LLM routing | `LLMRouter` with fail-to-done | Done |
@@ -113,7 +120,7 @@ task ──► guardrails (input) ──► supervisor ──► worker ──�
 pip install -e ".[dev]"
 python scripts/demo.py --task "summarize: quarterly report"
 python scripts/summarize_trace.py --trace-path traces/demo.jsonl
-python scripts/run_agent_eval.py  # 5 golden scenarios, all must pass
+python scripts/run_agent_eval.py  # 7 golden scenarios, all must pass
 python -m pytest
 ruff check .
 ```
@@ -159,7 +166,7 @@ LLM_API_KEY=... LLM_MODEL=gpt-4o-mini python scripts/demo_llm.py
 `demo_llm.py` refuses to run without `LLM_API_KEY` set, and never logs
 the key. `serve_api.py` likewise serves the offline stack when the
 key is unset, and real LLM workers (planner, researcher, summarizer,
-editor) when it is.
+editor, verifier) when it is.
 
 ## Status
 
@@ -192,3 +199,10 @@ a `KeywordRouter` bug — the default worker also fired after keyword
 workers had run, so a search-only task ran the summarizer too — now
 fixed: the default fires only for tasks with no matching keyword.
 83 tests passing, ruff clean; release gate all 6 steps PASS.
+
+Week 5 (Nov 15, 2026): verifier LLM worker preset (checks each claim
+in the prior findings against the evidence, flags UNSUPPORTED ones),
+golden set 5 → 7 with verify-only and research-then-verify scenarios,
+and trace retention (`prune_traces()` + `scripts/prune_traces.py`,
+`--keep-days` 30, `--dry-run`) dry-run by the release gate. 86 tests
+passing, ruff clean; release gate all 7 steps PASS.
