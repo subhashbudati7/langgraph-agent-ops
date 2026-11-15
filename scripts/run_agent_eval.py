@@ -33,11 +33,12 @@ def main() -> int:
     workers = [
         FakeWorker(name="researcher", output="research notes: revenue up 12%"),
         FakeWorker(name="summarizer", output="summary: revenue up 12% on strong demand"),
+        FakeWorker(name="verifier", output="supported: revenue up 12% (research notes)"),
     ]
     summary = run_agent_eval(
         scenarios,
         KeywordRouter(
-            {"search": "researcher", "summarize": "summarizer"},
+            {"search": "researcher", "summarize": "summarizer", "verify": "verifier"},
             default="summarizer",
         ),
         workers,
