@@ -44,3 +44,29 @@ class TraceRecorder:
             "latency_ms": round(sum(r.get("latency_ms", 0.0) for r in self.records), 3),
             "errors": sum(1 for r in self.records if r["status"] == "error"),
         }
+
+
+def prune_traces(
+    directory: str | Path,
+    keep_days: float = 30,
+    dry_run: bool = False,
+    now: float | None = None,
+) -> list[Path]:
+    """Delete JSONL trace files older than `keep_days` in `directory`.
+
+    Trace files accumulate one per demo/run, and the traces directory
+    is git-ignored, so nothing prunes it otherwise. Only `*.jsonl`
+    files are considered; anything else in the directory is left
+    alone. Returns the pruned paths (or, with `dry_run`, the paths
+    that would be pruned). `now` is injectable so tests can fix time.
+    """
+    if keep_days < 0:
+        raise ValueError("keep_days must be >= 0")
+    cutoff = (time.time() if now is None else now) - keep_days * 86400
+    pruned: list[Path] = []
+    for path in sorted(Path(directory).glob("*.jsonl")):
+        if path.stat().st_mtime < cutoff:
+            pruned.append(path)
+            if not dry_run:
+                path.unlink()
+    return pruned

@@ -1,9 +1,11 @@
 import json
+import os
+import time
 
 import pytest
 
 from agent_ops.guardrails import GuardrailViolation, check_input, check_output
-from agent_ops.tracing import TraceRecorder
+from agent_ops.tracing import TraceRecorder, prune_traces
 
 
 def test_empty_task_rejected():
@@ -58,3 +60,38 @@ def test_trace_span_records_and_totals(tmp_path):
     first = json.loads(lines[0])
     assert first["run_id"] == "run-1" and first["node"] == "researcher"
     assert json.loads(lines[1])["status"] == "error"
+
+
+def _trace_file(tmp_path, name, age_days, now):
+    path = tmp_path / name
+    path.write_text('{"run_id": "old"}\n', encoding="utf-8")
+    os.utime(path, (now - age_days * 86400, now - age_days * 86400))
+    return path
+
+
+def test_prune_traces_deletes_only_stale_jsonl(tmp_path):
+    now = time.time()
+    stale = _trace_file(tmp_path, "stale.jsonl", 40, now)
+    fresh = _trace_file(tmp_path, "fresh.jsonl", 2, now)
+    other = tmp_path / "notes.txt"
+    other.write_text("keep me", encoding="utf-8")
+    os.utime(other, (now - 90 * 86400, now - 90 * 86400))
+
+    pruned = prune_traces(tmp_path, keep_days=30, now=now)
+    assert pruned == [stale]
+    assert not stale.exists()
+    assert fresh.exists()
+    assert other.exists()  # non-JSONL files are never pruned
+
+
+def test_prune_traces_dry_run_deletes_nothing(tmp_path):
+    now = time.time()
+    stale = _trace_file(tmp_path, "stale.jsonl", 40, now)
+    pruned = prune_traces(tmp_path, keep_days=30, dry_run=True, now=now)
+    assert pruned == [stale]
+    assert stale.exists()
+
+
+def test_prune_traces_rejects_negative_keep_days(tmp_path):
+    with pytest.raises(ValueError, match="keep_days"):
+        prune_traces(tmp_path, keep_days=-1)
