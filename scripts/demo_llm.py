@@ -6,9 +6,10 @@ sent anywhere without it. All knobs come from
 `agent_ops.settings.Settings` (see that module for the variable
 names and defaults); the key itself must be set as LLM_API_KEY.
 
-The demo uses the researcher + summarizer presets under an LLM router,
-with the same retry, budget, guardrail, and tracing ops as the offline
-demo. Fails fast with a clear message when the key is missing.
+The demo uses the researcher + summarizer + verifier presets under an
+LLM router, with the same retry, budget, guardrail, and tracing ops
+as the offline demo. Fails fast with a clear message when the key is
+missing.
 """
 
 from __future__ import annotations
@@ -21,7 +22,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from agent_ops.graph import LLMRouter
-from agent_ops.llm import LLMClient, researcher_worker, summarizer_worker
+from agent_ops.llm import (
+    LLMClient,
+    researcher_worker,
+    summarizer_worker,
+    verifier_worker,
+)
 from agent_ops.policies import CostBudget, RetryPolicy
 from agent_ops.runner import run_task
 from agent_ops.settings import Settings
@@ -42,7 +48,7 @@ def main() -> int:
         api_key=settings.llm_api_key,
         base_url=settings.llm_base_url,
     )
-    workers = [researcher_worker(client), summarizer_worker(client)]
+    workers = [researcher_worker(client), summarizer_worker(client), verifier_worker(client)]
     outcome = run_task(
         args.task,
         LLMRouter([w.name for w in workers], client.complete),
