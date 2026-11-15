@@ -111,6 +111,7 @@ def test_preset_workers_carry_distinct_roles():
         planner_worker,
         researcher_worker,
         summarizer_worker,
+        verifier_worker,
     )
 
     client = LLMClient(
@@ -124,6 +125,7 @@ def test_preset_workers_carry_distinct_roles():
         critic_worker(client),
         planner_worker(client),
         editor_worker(client),
+        verifier_worker(client),
     ]
     assert [w.name for w in workers] == [
         "researcher",
@@ -131,8 +133,9 @@ def test_preset_workers_carry_distinct_roles():
         "critic",
         "planner",
         "editor",
+        "verifier",
     ]
     prompts = {w.system_prompt for w in workers}
-    assert len(prompts) == 5  # each preset has its own system prompt
+    assert len(prompts) == 6  # each preset has its own system prompt
     for worker in workers:
         assert worker.run("task").output == "ok"

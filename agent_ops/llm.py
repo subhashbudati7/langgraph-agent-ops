@@ -187,3 +187,23 @@ def editor_worker(client: LLMClient) -> LLMWorker:
             "fill obvious gaps, and keep only what the requester needs."
         ),
     )
+
+
+def verifier_worker(client: LLMClient) -> LLMWorker:
+    """Check each claim in the prior findings against the evidence.
+
+    Runs after research (or on its own for a verify task): it takes
+    the task plus the findings so far and returns, per claim, whether
+    it is supported by the evidence, with a short reason — unsupported
+    claims are flagged, never silently repeated.
+    """
+    return LLMWorker(
+        name="verifier",
+        client=client,
+        system_prompt=(
+            "You are a verifier. For each claim in the task and the prior "
+            "findings, say whether it is supported by the evidence given "
+            "and why, in one short line per claim. Flag any claim with no "
+            "supporting evidence as UNSUPPORTED; do not invent evidence."
+        ),
+    )
