@@ -56,4 +56,5 @@ def test_steps_cover_lint_tests_demo_summary_report_eval():
         "trace summary",
         "run report",
         "agent eval",
+        "trace prune (dry run)",
     ]
