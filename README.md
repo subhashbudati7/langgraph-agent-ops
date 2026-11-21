@@ -110,7 +110,9 @@ task ──► guardrails (input) ──► supervisor ──► worker ──�
 | Router retry | `RetryingRouter`, backoff + fallback | Done |
 | Pre-call budget estimate | `CostBudget.precheck` | Done |
 | Output guardrails in-graph | Checked per worker node, key scan | Done |
-| HTTP API | `POST /run`, `GET /health` (offline stack) | Done |
+| HTTP API | `POST /run`, `GET /health`, `GET /ready` (offline stack) | Done |
+| Containerized demo | `Dockerfile`, `HEALTHCHECK` on `/ready` (build unverified, no Docker host) | Done |
+| API smoke in gate | `scripts/smoke_api.py`: `/health`, `/ready`, `/run` | Done |
 | Loop guard | `max_steps` caps supervisor decisions, error + partial results | Done |
 | Agent eval suite | 7 golden scenarios, gated in `check_release.py` | Done |
 | Settings | Env-driven config, key hidden from repr | Done |
@@ -208,3 +210,12 @@ golden set 5 → 7 with verify-only and research-then-verify scenarios,
 and trace retention (`prune_traces()` + `scripts/prune_traces.py`,
 `--keep-days` 30, `--dry-run`) dry-run by the release gate. 86 tests
 passing, ruff clean; release gate all 7 steps PASS.
+
+Week 6 (Nov 21, 2026): deploy prep — `GET /ready` readiness probe
+distinct from `/health` (lists the workers the supervisor graph can
+route to, so a deploy probe can tell a half-wired app from a serving
+one), `Dockerfile` + `.dockerignore` for the containerized demo
+(image build unverified: this VM has no Docker; the healthcheck hits
+`/ready`), and an in-process API smoke (`scripts/smoke_api.py`,
+`/health` + `/ready` + `/run`) as an 8th step in the release gate.
+89 tests passing, ruff clean; release gate all 8 steps PASS.
