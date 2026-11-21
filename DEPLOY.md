@@ -23,12 +23,17 @@ commit counts on the contribution graph) + a live demo URL.
 
 ## 2. Demo verification (needs a Docker host for the containerized demo)
 
-This VM has no Docker, so a containerized demo run happens on a
-machine that has it; the API itself is plain FastAPI + uvicorn and
-the offline stack needs no key, so the live smoke above already
-covers the serving path. If a Dockerfile is added before the 27th,
-verify: image builds, container serves the API, `GET /health` is
-200, `POST /run` returns the demo task's two results.
+`Dockerfile` + `.dockerignore` are in the repo root: `python:3.12-slim`,
+installs the package with the `[api]` extra, binds `0.0.0.0:8000`,
+and health-checks `GET /ready` (not just `/health`, so a half-wired
+app fails the probe). No key is needed — the image serves the offline
+stack unless `LLM_API_KEY` is set. This VM has no Docker, so the
+image build is unverified here; on a machine that has it, verify:
+image builds, container serves the API, `GET /health` is 200,
+`GET /ready` is 200 with the worker list, `POST /run` returns the
+demo task's two results. The API itself is plain FastAPI + uvicorn
+and the offline stack needs no key, so the live smoke in section 1
+already covers the serving path.
 
 ## 3. Merge and release
 
