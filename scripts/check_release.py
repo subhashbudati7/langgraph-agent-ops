@@ -33,6 +33,7 @@ def _steps(tmp_dir: str) -> list[tuple[str, list[str]]]:
         ("run report", [VENV_PYTHON, "scripts/run_report.py",
                         "--trace-path", trace_path,
                         "--report-dir", str(Path(tmp_dir) / "reports")]),
+        ("api smoke", [VENV_PYTHON, "scripts/smoke_api.py"]),
         ("agent eval", [VENV_PYTHON, "scripts/run_agent_eval.py"]),
         ("trace prune (dry run)", [VENV_PYTHON, "scripts/prune_traces.py",
                                   "--dir", tmp_dir, "--dry-run"]),

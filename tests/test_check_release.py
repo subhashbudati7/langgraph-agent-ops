@@ -55,6 +55,7 @@ def test_steps_cover_lint_tests_demo_summary_report_eval():
         "offline demo",
         "trace summary",
         "run report",
+        "api smoke",
         "agent eval",
         "trace prune (dry run)",
     ]
