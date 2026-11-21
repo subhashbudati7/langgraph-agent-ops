@@ -17,6 +17,21 @@ def test_health_ok(client):
     assert client.get("/health").json() == {"status": "ok"}
 
 
+def test_ready_lists_configured_workers(client):
+    # Readiness is distinct from liveness: it names the workers the
+    # supervisor graph was built with, so a deploy probe can tell a
+    # half-wired app from a serving one.
+    response = client.get("/ready")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready", "workers": ["researcher", "summarizer"]}
+
+
+def test_ready_lists_custom_workers():
+    app = create_app(workers=[FakeWorker(name="editor")])
+    response = TestClient(app).get("/ready")
+    assert response.json() == {"status": "ready", "workers": ["editor"]}
+
+
 def test_run_returns_worker_results(client):
     response = client.post("/run", json={"task": "search and summarize: report"})
     assert response.status_code == 200

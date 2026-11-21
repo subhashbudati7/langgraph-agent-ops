@@ -59,8 +59,10 @@ task ──► guardrails (input) ──► supervisor ──► worker ──�
   the trace as a success; `run_task()` reports the violation on the
   outcome. Input violations still propagate to the caller.
 - **HTTP API** (`agent_ops/api.py`): `POST /run` runs a task through
-  the supervisor graph and `GET /health` is the liveness probe.
-  Offline-first — the default stack needs no key — and failures
+  the supervisor graph, `GET /health` is the liveness probe, and
+  `GET /ready` is the readiness probe — it returns the workers the
+  supervisor graph was built with, so a deploy probe can tell a
+  half-wired app from a serving one. Offline-first — the default stack
   (guardrail, budget, step limit) are reported as a 200 with an
   `error` field, never a 500. `scripts/serve_api.py` serves the API,
   wiring real LLM workers when `LLM_API_KEY` is set.

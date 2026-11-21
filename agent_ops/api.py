@@ -76,6 +76,14 @@ def create_app(
     def health() -> dict:
         return {"status": "ok"}
 
+    @app.get("/ready")
+    def ready() -> dict:
+        # Liveness (/health) only says the process is up; readiness
+        # says the supervisor graph built at startup and names the
+        # workers it can route to, so a deploy probe can tell a
+        # half-wired app from a serving one.
+        return {"status": "ready", "workers": [w.name for w in _workers]}
+
     @app.post("/run", response_model=RunResponse)
     def run(request: RunRequest) -> RunResponse:
         outcome = run_task(
