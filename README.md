@@ -112,7 +112,7 @@ task ──► guardrails (input) ──► supervisor ──► worker ──�
 | Output guardrails in-graph | Checked per worker node, key scan | Done |
 | HTTP API | `POST /run`, `GET /health` (offline stack) | Done |
 | Loop guard | `max_steps` caps supervisor decisions, error + partial results | Done |
-| Agent eval suite | 5 golden scenarios, gated in `check_release.py` | Done |
+| Agent eval suite | 7 golden scenarios, gated in `check_release.py` | Done |
 | Settings | Env-driven config, key hidden from repr | Done |
 | Live demo | Hosted API | Planned (Nov 27 deploy) |
 
@@ -134,7 +134,7 @@ fallback, blocked input) — exit 1 if any scenario fails:
 python scripts/run_agent_eval.py
 # PASS research-only (ran ['researcher'])
 # ...
-# score: 5/5 = 1.00
+# score: 7/7 = 1.00
 ```
 
 Summarize any JSONL trace after a run — per run and per worker node,
