@@ -29,6 +29,25 @@ def test_run_task_success_with_trace(tmp_path):
     assert (tmp_path / "trace.jsonl").exists()
 
 
+def test_run_task_reports_wall_clock_duration():
+    router, workers = _setup()
+    outcome = run_task("search and summarize: quarterly report", router, workers)
+    assert outcome.ok
+    assert outcome.duration_ms is not None
+    assert outcome.duration_ms >= 0
+
+
+def test_run_task_reports_duration_on_error():
+    router, workers = _setup()
+    outcome = run_task(
+        "search and summarize: report", router, workers,
+        budget=CostBudget(max_tokens=5),
+    )
+    assert not outcome.ok
+    assert outcome.duration_ms is not None
+    assert outcome.duration_ms >= 0
+
+
 def test_run_task_retries_transient_worker_failure():
     router, workers = _setup([FakeWorker(name="summarizer", fail_times=1)])
     outcome = run_task("summarize: report", router, workers)

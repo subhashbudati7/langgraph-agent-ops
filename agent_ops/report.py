@@ -25,6 +25,7 @@ class RunReport:
     workers: list[str] = field(default_factory=list)
     results: list[dict] = field(default_factory=list)
     trace: dict | None = None
+    duration_ms: float | None = None
     generated_at: str = ""
 
     @classmethod
@@ -52,6 +53,7 @@ class RunReport:
             workers=[r.get("worker", "") for r in outcome.results],
             results=list(outcome.results),
             trace=trace,
+            duration_ms=outcome.duration_ms,
             generated_at=datetime.now(UTC).isoformat(),
         )
 

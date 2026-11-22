@@ -34,6 +34,7 @@ class RunResponse(BaseModel):
     results: list[dict] = []
     error: str | None = None
     trace_totals: dict | None = None
+    duration_ms: float | None = None
 
     @property
     def ok(self) -> bool:
@@ -102,6 +103,7 @@ def create_app(
             results=outcome.results,
             error=outcome.error,
             trace_totals=outcome.trace_totals,
+            duration_ms=outcome.duration_ms,
         )
 
     return app

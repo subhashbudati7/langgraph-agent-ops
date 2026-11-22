@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 import uuid
 from dataclasses import dataclass, field
 
@@ -19,6 +20,7 @@ class RunOutcome:
     error: str | None = None
     trace_totals: dict | None = None
     run_id: str | None = None
+    duration_ms: float | None = None
 
     @property
     def ok(self) -> bool:
@@ -48,6 +50,15 @@ def run_task(
     the run got before the loop guard fired.
     """
     check_input(task)
+    start = time.perf_counter()
+
+    def _finish(outcome: RunOutcome) -> RunOutcome:
+        # Wall-clock for the whole run, including routing and retries;
+        # trace span latencies sum to less than this when the graph
+        # itself has overhead, and the API has no trace to sum from.
+        outcome.duration_ms = round((time.perf_counter() - start) * 1000, 3)
+        return outcome
+
     run_id = str(uuid.uuid4()) if trace_path else None
     recorder = TraceRecorder(trace_path, run_id=run_id) if trace_path else None
     app = build_graph(
@@ -60,21 +71,21 @@ def run_task(
         )
         results = final.get("results", [])
         if final.get("error"):
-            return RunOutcome(
+            return _finish(RunOutcome(
                 task=task, results=results, error=final["error"],
                 trace_totals=recorder.totals() if recorder else None,
                 run_id=run_id,
-            )
+            ))
         for result in results:
             check_output(result["output"])
     except (WorkerError, BudgetExceeded, GuardrailViolation) as exc:
-        return RunOutcome(
+        return _finish(RunOutcome(
             task=task, error=str(exc),
             trace_totals=recorder.totals() if recorder else None,
             run_id=run_id,
-        )
-    return RunOutcome(
+        ))
+    return _finish(RunOutcome(
         task=task, results=results,
         trace_totals=recorder.totals() if recorder else None,
         run_id=run_id,
-    )
+    ))

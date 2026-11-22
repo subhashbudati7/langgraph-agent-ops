@@ -39,6 +39,12 @@ def _records():
     ]
 
 
+def test_report_carries_wall_clock_duration():
+    report = RunReport.from_outcome(_outcome(duration_ms=12.5), _records())
+    assert report.duration_ms == 12.5
+    assert report.to_dict()["duration_ms"] == 12.5
+
+
 def test_report_from_successful_outcome_with_records():
     report = RunReport.from_outcome(_outcome(), _records())
     assert report.ok is True

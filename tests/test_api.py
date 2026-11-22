@@ -38,6 +38,8 @@ def test_run_returns_worker_results(client):
     body = response.json()
     assert body["error"] is None
     assert [r["worker"] for r in body["results"]] == ["researcher", "summarizer"]
+    assert body["duration_ms"] is not None
+    assert body["duration_ms"] >= 0
 
 
 def test_run_rejects_empty_task(client):
