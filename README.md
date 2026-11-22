@@ -57,7 +57,9 @@ task ──► guardrails (input) ──► supervisor ──► worker ──�
   Outputs are checked inside the graph node, so a violating result
   (SSN-shaped number, OpenAI/AWS-style key) never enters state or
   the trace as a success; `run_task()` reports the violation on the
-  outcome. Input violations still propagate to the caller.
+  outcome. Input violations still propagate from `run_task()`, and
+  the API catches them so a blocked task returns a 200 with an
+  `error` field, never a 500.
 - **HTTP API** (`agent_ops/api.py`): `POST /run` runs a task through
   the supervisor graph, `GET /health` is the liveness probe, and
   `GET /ready` is the readiness probe — it returns the workers the
@@ -116,6 +118,8 @@ task ──► guardrails (input) ──► supervisor ──► worker ──�
 | Loop guard | `max_steps` caps supervisor decisions, error + partial results | Done |
 | Agent eval suite | 7 golden scenarios, gated in `check_release.py` | Done |
 | Settings | Env-driven config, key hidden from repr | Done |
+| Input guardrails on API | Blocked input returns 200 with `error`, never 500 | Done |
+| Run duration | `duration_ms` on outcome, `/run` response, run report | Done |
 | Live demo | Hosted API | Planned (Nov 27 deploy) |
 
 ## Run it
@@ -219,3 +223,13 @@ one), `Dockerfile` + `.dockerignore` for the containerized demo
 `/ready`), and an in-process API smoke (`scripts/smoke_api.py`,
 `/health` + `/ready` + `/run`) as an 8th step in the release gate.
 89 tests passing, ruff clean; release gate all 8 steps PASS.
+
+Week 7 (Nov 22, 2026): pre-deploy fixes — blocked inputs (injection
+or SSN-shaped number in the task) no longer 500 on `POST /run`; the
+endpoint catches the input `GuardrailViolation` and returns a 200
+with an `error` field, like every other guardrail failure (2 new
+tests). Per-run wall-clock `duration_ms` on the outcome, the `/run`
+response, and the run report, so latency is visible without a trace
+file. `CHANGELOG.md` release-notes draft for v0.1.0. 94 tests
+passing, ruff clean; release gate all 8 steps PASS. Deploy target
+Nov 27; live demo hosting still his call.
