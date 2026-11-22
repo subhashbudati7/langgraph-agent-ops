@@ -15,6 +15,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
 from agent_ops.graph import KeywordRouter, build_graph
+from agent_ops.guardrails import GuardrailViolation
 from agent_ops.policies import CostBudget, RetryPolicy
 from agent_ops.runner import run_task
 from agent_ops.workers import FakeWorker, Worker
@@ -86,10 +87,16 @@ def create_app(
 
     @app.post("/run", response_model=RunResponse)
     def run(request: RunRequest) -> RunResponse:
-        outcome = run_task(
-            request.task, _router, _workers, retry=_retry, budget=_budget,
-            max_steps=max_steps,
-        )
+        try:
+            outcome = run_task(
+                request.task, _router, _workers, retry=_retry, budget=_budget,
+                max_steps=max_steps,
+            )
+        except GuardrailViolation as exc:
+            # Input violations propagate from run_task (the caller supplied
+            # a bad task); report them on the response like every other
+            # guardrail failure, never as a 500.
+            return RunResponse(task=request.task, error=str(exc))
         return RunResponse(
             task=outcome.task,
             results=outcome.results,
